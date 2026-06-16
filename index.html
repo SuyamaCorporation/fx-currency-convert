@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FX 通貨換算 手動レート（10通貨）</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  table { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  :focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+<header class="bg-white border-b border-slate-200">
+  <div class="max-w-6xl mx-auto px-4 py-4">
+    <h1 class="text-xl md:text-2xl font-bold">FX 通貨換算 手動レート（10通貨）</h1>
+    <p class="text-xs md:text-sm text-slate-500 mt-1">JPY / USD / EUR / GBP / CHF / AUD / CAD / CNY / KRW / HKD。USD 基準でレート入力 → 全組合せ即時計算。お気に入り 10 件 / 履歴 30 件 / CSV エクスポート。</p>
+  </div>
+</header>
+
+<section class="bg-amber-50 border-y border-amber-200 px-4 py-2 text-xs text-amber-900">
+  <strong>免責:</strong> 外部 API 接続ゼロ。レートは手動入力のため最新値は必ず公的情報源（中央銀行・大手金融機関等）で確認してください。本ツールは売買助言ではなく、娯楽 / 概算用途のシミュレーションです。
+</section>
+
+<main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+
+  <section class="bg-white rounded-lg border border-slate-200 p-3 md:p-4">
+    <h2 class="font-semibold text-sm mb-2">為替レート設定（USD 基準）</h2>
+    <p class="text-xs text-slate-500 mb-2">「1 USD = ? 通貨」を手動入力します。デフォルトは目安値（過去公開情報の参考値・最新値ではありません）。</p>
+    <div id="rateForm" class="grid grid-cols-2 md:grid-cols-5 gap-2"></div>
+    <div class="flex gap-2 mt-3 flex-wrap">
+      <button id="resetRates" class="text-xs px-3 py-1 bg-slate-100 hover:bg-slate-200 rounded">デフォルトに戻す</button>
+      <button id="saveRates" class="text-xs px-3 py-1 bg-blue-100 hover:bg-blue-200 rounded text-blue-900">レート保存</button>
+      <span id="rateStatus" class="text-xs text-slate-500 self-center"></span>
+    </div>
+  </section>
+
+  <section class="bg-white rounded-lg border border-slate-200 p-3 md:p-4">
+    <h2 class="font-semibold text-sm mb-2">換算</h2>
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+      <label class="text-xs">金額
+        <input id="amount" type="number" value="1000" min="0" step="0.01" class="w-full border border-slate-300 rounded p-2 mt-1">
+      </label>
+      <label class="text-xs">From
+        <select id="from" class="w-full border border-slate-300 rounded p-2 mt-1"></select>
+      </label>
+      <label class="text-xs">To
+        <select id="to" class="w-full border border-slate-300 rounded p-2 mt-1"></select>
+      </label>
+      <div class="text-xs">
+        <div class="text-slate-500 mt-1">換算結果</div>
+        <div id="result" class="text-lg font-bold mt-1">-</div>
+      </div>
+    </div>
+    <div class="flex gap-2 mt-3 flex-wrap">
+      <button id="swap" class="text-xs px-3 py-1 bg-slate-100 hover:bg-slate-200 rounded">⇆ 通貨入替</button>
+      <button id="copyRes" class="text-xs px-3 py-1 bg-slate-100 hover:bg-slate-200 rounded">結果コピー</button>
+      <button id="favBtn" class="text-xs px-3 py-1 bg-yellow-100 hover:bg-yellow-200 rounded text-yellow-900">★ お気に入り追加</button>
+      <button id="histBtn" class="text-xs px-3 py-1 bg-emerald-100 hover:bg-emerald-200 rounded text-emerald-900">履歴に保存</button>
+    </div>
+  </section>
+
+  <section class="bg-white rounded-lg border border-slate-200 p-3 md:p-4">
+    <h2 class="font-semibold text-sm mb-2">全組合せ クロス マトリクス（1 行通貨単位 → 各列）</h2>
+    <div class="overflow-auto">
+      <table class="w-full border border-slate-200">
+        <thead><tr id="matHead" class="bg-slate-50"></tr></thead>
+        <tbody id="matBody"></tbody>
+      </table>
+    </div>
+    <button id="csvMat" class="mt-2 text-xs px-3 py-1 bg-slate-100 hover:bg-slate-200 rounded">CSV エクスポート</button>
+  </section>
+
+  <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div class="bg-white rounded-lg border border-slate-200 p-3 md:p-4">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="font-semibold text-sm">お気に入り（最大10件）</h2>
+        <button id="clearFav" class="text-xs px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded">全削除</button>
+      </div>
+      <ul id="favList" class="text-xs space-y-1"></ul>
+    </div>
+    <div class="bg-white rounded-lg border border-slate-200 p-3 md:p-4">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="font-semibold text-sm">履歴（最新30件）</h2>
+        <button id="clearHist" class="text-xs px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded">履歴クリア</button>
+      </div>
+      <ul id="history" class="text-xs space-y-1 max-h-48 overflow-auto"></ul>
+    </div>
+  </section>
+
+  <section class="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-900">
+    <strong>注記（再掲）:</strong> 外部 API ゼロ・売買助言ではない・娯楽/概算用途。
+  </section>
+</main>
+
+<footer class="max-w-6xl mx-auto px-4 py-6 text-center text-xs text-slate-500">
+  ローカル処理のみ・外部送信なし
+</footer>
+
+<script>
+'use strict';
+const LS = 'app655_';
+const $ = id => document.getElementById(id);
+
+const CURRENCIES = ['USD', 'JPY', 'EUR', 'GBP', 'CHF', 'AUD', 'CAD', 'CNY', 'KRW', 'HKD'];
+const DEFAULT_RATES = { // 1 USD = X (参考値・最新ではない)
+  USD: 1, JPY: 150, EUR: 0.92, GBP: 0.79, CHF: 0.88, AUD: 1.52, CAD: 1.36, CNY: 7.20, KRW: 1340, HKD: 7.80
+};
+
+let rates = loadRates();
+
+function loadRates() {
+  const s = localStorage.getItem(LS + 'rates');
+  if (!s) return Object.assign({}, DEFAULT_RATES);
+  try { return Object.assign({}, DEFAULT_RATES, JSON.parse(s)); }
+  catch { return Object.assign({}, DEFAULT_RATES); }
+}
+
+function buildRateForm() {
+  const f = $('rateForm');
+  f.innerHTML = '';
+  CURRENCIES.forEach(c => {
+    const lbl = document.createElement('label');
+    lbl.className = 'text-xs';
+    lbl.innerHTML = `1 USD = <span class="font-bold">${c}</span><input type="number" step="0.0001" min="0" data-cur="${c}" value="${rates[c]}" class="w-full border border-slate-300 rounded p-1 mt-1" aria-label="rate ${c}" ${c === 'USD' ? 'readonly' : ''}>`;
+    f.appendChild(lbl);
+  });
+  f.querySelectorAll('input[data-cur]').forEach(inp => {
+    inp.addEventListener('input', () => {
+      const c = inp.dataset.cur;
+      const v = parseFloat(inp.value);
+      if (v > 0) rates[c] = v;
+      convert();
+      buildMatrix();
+    });
+  });
+}
+
+function buildSelects() {
+  ['from', 'to'].forEach(id => {
+    const sel = $(id);
+    sel.innerHTML = '';
+    CURRENCIES.forEach(c => {
+      const o = document.createElement('option');
+      o.value = c; o.textContent = c;
+      sel.appendChild(o);
+    });
+  });
+  $('from').value = 'USD'; $('to').value = 'JPY';
+}
+
+function convert() {
+  const amt = parseFloat($('amount').value) || 0;
+  const from = $('from').value, to = $('to').value;
+  if (!rates[from] || !rates[to]) { $('result').textContent = '-'; return; }
+  const usd = amt / rates[from];
+  const out = usd * rates[to];
+  $('result').textContent = formatMoney(out, to) + ' ' + to;
+}
+
+function formatMoney(n, cur) {
+  const dp = (cur === 'JPY' || cur === 'KRW') ? 0 : 2;
+  return n.toLocaleString('ja-JP', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+}
+
+function buildMatrix() {
+  const head = $('matHead');
+  head.innerHTML = '<th class="px-2 py-1 text-left">1 単位 ↓ / →</th>';
+  CURRENCIES.forEach(c => {
+    head.innerHTML += `<th class="px-2 py-1 text-right">${c}</th>`;
+  });
+  const body = $('matBody');
+  body.innerHTML = '';
+  CURRENCIES.forEach(from => {
+    const tr = document.createElement('tr');
+    tr.className = 'border-t border-slate-100';
+    let row = `<th class="px-2 py-1 text-left bg-slate-50">${from}</th>`;
+    CURRENCIES.forEach(to => {
+      const v = (1 / rates[from]) * rates[to];
+      const same = from === to;
+      row += `<td class="px-2 py-1 text-right ${same ? 'bg-slate-100 text-slate-400' : ''}">${same ? '1' : formatMoney(v, to)}</td>`;
+    });
+    tr.innerHTML = row;
+    body.appendChild(tr);
+  });
+}
+
+function exportMatrixCSV() {
+  let csv = '1単位↓/→,' + CURRENCIES.join(',') + '\n';
+  CURRENCIES.forEach(from => {
+    const row = [from];
+    CURRENCIES.forEach(to => {
+      row.push(((1 / rates[from]) * rates[to]).toFixed(6));
+    });
+    csv += row.join(',') + '\n';
+  });
+  const blob = new Blob(['﻿' + csv], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'fx-matrix.csv'; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 500);
+}
+
+function addFav() {
+  const list = JSON.parse(localStorage.getItem(LS + 'fav') || '[]');
+  const key = $('from').value + '→' + $('to').value;
+  if (list.find(x => x.key === key)) return;
+  list.unshift({ key, from: $('from').value, to: $('to').value });
+  while (list.length > 10) list.pop();
+  localStorage.setItem(LS + 'fav', JSON.stringify(list));
+  renderFav();
+}
+function renderFav() {
+  const list = JSON.parse(localStorage.getItem(LS + 'fav') || '[]');
+  const ul = $('favList');
+  ul.innerHTML = '';
+  if (list.length === 0) { ul.innerHTML = '<li class="text-slate-400">未登録</li>'; return; }
+  list.forEach((h, i) => {
+    const li = document.createElement('li');
+    li.className = 'flex justify-between border-b border-slate-100 py-1';
+    li.innerHTML = `<button class="text-blue-600 hover:underline" data-i="${i}">${h.key}</button>` +
+      `<button class="text-red-500 hover:underline" data-del="${i}">削除</button>`;
+    ul.appendChild(li);
+  });
+  ul.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => {
+    const i = parseInt(b.dataset.i, 10);
+    $('from').value = list[i].from; $('to').value = list[i].to; convert();
+  }));
+  ul.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => {
+    const i = parseInt(b.dataset.del, 10);
+    list.splice(i, 1);
+    localStorage.setItem(LS + 'fav', JSON.stringify(list));
+    renderFav();
+  }));
+}
+
+function saveHistory() {
+  const list = JSON.parse(localStorage.getItem(LS + 'history') || '[]');
+  list.unshift({ amt: parseFloat($('amount').value) || 0, from: $('from').value, to: $('to').value, res: $('result').textContent, ts: Date.now() });
+  while (list.length > 30) list.pop();
+  localStorage.setItem(LS + 'history', JSON.stringify(list));
+  renderHistory();
+}
+function renderHistory() {
+  const list = JSON.parse(localStorage.getItem(LS + 'history') || '[]');
+  const ul = $('history');
+  ul.innerHTML = '';
+  if (list.length === 0) { ul.innerHTML = '<li class="text-slate-400">履歴なし</li>'; return; }
+  list.forEach(h => {
+    const li = document.createElement('li');
+    li.className = 'border-b border-slate-100 py-1';
+    li.innerHTML = `<span class="text-slate-500">${new Date(h.ts).toLocaleString('ja-JP')}</span> ` +
+      `${formatMoney(h.amt, h.from)} ${h.from} → <strong>${h.res}</strong>`;
+    ul.appendChild(li);
+  });
+}
+
+$('amount').addEventListener('input', convert);
+$('from').addEventListener('change', convert);
+$('to').addEventListener('change', convert);
+$('swap').addEventListener('click', () => { const a = $('from').value, b = $('to').value; $('from').value = b; $('to').value = a; convert(); });
+$('copyRes').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('result').textContent); $('copyRes').textContent = 'コピー済'; setTimeout(() => $('copyRes').textContent = '結果コピー', 1200); } catch {}
+});
+$('favBtn').addEventListener('click', addFav);
+$('histBtn').addEventListener('click', saveHistory);
+$('csvMat').addEventListener('click', exportMatrixCSV);
+$('resetRates').addEventListener('click', () => {
+  rates = Object.assign({}, DEFAULT_RATES);
+  localStorage.removeItem(LS + 'rates');
+  buildRateForm(); convert(); buildMatrix();
+  $('rateStatus').textContent = 'デフォルトに復元';
+});
+$('saveRates').addEventListener('click', () => {
+  localStorage.setItem(LS + 'rates', JSON.stringify(rates));
+  $('rateStatus').textContent = '保存しました（' + new Date().toLocaleTimeString('ja-JP') + '）';
+});
+$('clearFav').addEventListener('click', () => { localStorage.removeItem(LS + 'fav'); renderFav(); });
+$('clearHist').addEventListener('click', () => { localStorage.removeItem(LS + 'history'); renderHistory(); });
+
+document.addEventListener('DOMContentLoaded', init);
+function init() { buildRateForm(); buildSelects(); convert(); buildMatrix(); renderFav(); renderHistory(); }
+init();
+</script>
+</body>
+</html>
